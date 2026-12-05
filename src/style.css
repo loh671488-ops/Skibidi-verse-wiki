@@ -1417,6 +1417,22 @@ footer {
   overflow: visible;
 }
 
+/* ETHEREAL RARITY */
+
+.unit-rarity.rarity-ethereal {
+  background: linear-gradient(
+    90deg,
+    #72e8ff,
+    #a78bfa,
+    #e0aaff
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 5px rgba(114, 232, 255, 0.25));
+}
+
+
 
 
 
