@@ -25,6 +25,15 @@ const emptyShiny = {
   abilities: '[]'
 };
 
+const createBulkRow = () => ({
+  id: crypto.randomUUID(),
+  name: '',
+  rarity: 'Mythic',
+  image: '',
+  value: '',
+  demand: 5
+});
+
 const createEmptyLevel = (number) => ({
   level: number,
   damage: '',
@@ -71,7 +80,6 @@ function LevelEditor({ levels, setLevels, title }) {
         <div className="admin-level-card" key={index}>
           <div className="admin-level-card-heading">
             <h3>LEVEL {index + 1}</h3>
-
             <button
               type="button"
               className="admin-danger"
@@ -171,6 +179,14 @@ function AdminPage({ units = [], onBack, onReload }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const [formMode, setFormMode] = useState('single');
+  const [bulkRows, setBulkRows] = useState([
+    createBulkRow(),
+    createBulkRow(),
+    createBulkRow()
+  ]);
+  const [bulkSaving, setBulkSaving] = useState(false);
 
   const [form, setForm] = useState(emptyUnit);
   const [levels, setLevels] = useState([]);
@@ -341,6 +357,7 @@ function AdminPage({ units = [], onBack, onReload }) {
   };
 
   const editUnit = (unit) => {
+    setFormMode('single');
     setEditingId(unit.id);
 
     setForm({
@@ -475,6 +492,109 @@ function AdminPage({ units = [], onBack, onReload }) {
     }
 
     return demand;
+  };
+
+  // BULK ADD
+
+  const changeBulkRow = (id, field, value) => {
+    setBulkRows(previous =>
+      previous.map(row =>
+        row.id === id ? { ...row, [field]: value } : row
+      )
+    );
+  };
+
+  const addBulkRow = () => {
+    setBulkRows(previous => [...previous, createBulkRow()]);
+  };
+
+  const removeBulkRow = (id) => {
+    setBulkRows(previous => {
+      const remaining = previous.filter(row => row.id !== id);
+      return remaining.length > 0 ? remaining : [createBulkRow()];
+    });
+  };
+
+  const saveBulkUnits = async () => {
+    setError('');
+
+    const filledRows = bulkRows.filter(row =>
+      row.name.trim() ||
+      row.image.trim() ||
+      row.value !== ''
+    );
+
+    if (filledRows.length === 0) {
+      setError('Add at least one unit before saving.');
+      return;
+    }
+
+    let unitData;
+
+    try {
+      unitData = filledRows.map((row, index) => {
+        if (!row.name.trim()) {
+          throw new Error(`Unit ${index + 1}: name is required.`);
+        }
+
+        const demand = validateDemand(
+          row.demand,
+          `Unit ${row.name}`
+        );
+
+        let value = null;
+
+        if (row.value !== '') {
+          value = Number(row.value);
+
+          if (!Number.isFinite(value) || value < 0) {
+            throw new Error(
+              `Unit ${row.name}: enter a valid Value.`
+            );
+          }
+        }
+
+        return {
+          name: row.name.trim(),
+          rarity: row.rarity,
+          image: row.image.trim(),
+          value,
+          demand,
+          description: '',
+          max_level: null,
+          attack_type: '',
+          damage_type: '',
+          abilities: [],
+          levels: [],
+          shiny: null
+        };
+      });
+    } catch (err) {
+      setError(err.message);
+      return;
+    }
+
+    setBulkSaving(true);
+
+    const { error } = await supabase
+      .from('units')
+      .insert(unitData);
+
+    setBulkSaving(false);
+
+    if (error) {
+      setError(error.message);
+      return;
+    }
+
+    setBulkRows([
+      createBulkRow(),
+      createBulkRow(),
+      createBulkRow()
+    ]);
+
+    setError('');
+    onReload?.();
   };
 
   const saveUnit = async (e) => {
@@ -680,295 +800,454 @@ function AdminPage({ units = [], onBack, onReload }) {
       <h1>ADMIN PANEL</h1>
       <p className="admin-subtitle">Manage your unit database</p>
 
-      <form className="admin-form" onSubmit={saveUnit}>
-        <h2>{editingId !== null ? 'EDIT UNIT' : 'ADD NEW UNIT'}</h2>
+      <div className="admin-actions" style={{ marginBottom: '20px' }}>
+        <button
+          type="button"
+          className={formMode === 'single' ? 'admin-primary' : 'admin-secondary'}
+          onClick={() => {
+            setFormMode('single');
+            setError('');
+          }}
+        >
+          SINGLE ADD
+        </button>
 
-        <label>Unit name *</label>
-        <input
-          value={form.name}
-          onChange={e => change('name', e.target.value)}
-          required
-        />
+        <button
+          type="button"
+          className={formMode === 'bulk' ? 'admin-primary' : 'admin-secondary'}
+          onClick={() => {
+            if (editingId !== null) {
+              resetForm();
+            }
+            setFormMode('bulk');
+            setError('');
+          }}
+        >
+          BULK ADD
+        </button>
+      </div>
 
-        <div className="admin-form-grid">
-          <div>
-            <label>Rarity</label>
-            <select
-              value={form.rarity}
-              onChange={e => change('rarity', e.target.value)}
+      {formMode === 'bulk' ? (
+        <div className="admin-form">
+          <h2>BULK ADD UNITS</h2>
+
+          <p className="admin-subtitle">
+            Add several units at once. Detailed statistics can be added later
+            through the EDIT button.
+          </p>
+
+          {bulkRows.map((row, index) => (
+            <div
+              key={row.id}
+              className="admin-level-card"
+              style={{ marginBottom: '15px' }}
             >
-              {['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Secret'].map(item => (
-                <option key={item}>{item}</option>
-              ))}
-            </select>
-          </div>
+              <div className="admin-level-card-heading">
+                <h3>UNIT {index + 1}</h3>
 
-          <div>
-            <label>Image URL</label>
-            <input
-              value={form.image}
-              onChange={e => change('image', e.target.value)}
-              placeholder="https://..."
-            />
-          </div>
-        </div>
+                <button
+                  type="button"
+                  className="admin-danger"
+                  onClick={() => removeBulkRow(row.id)}
+                >
+                  REMOVE
+                </button>
+              </div>
 
-        <label>Description</label>
-        <textarea
-          value={form.description}
-          onChange={e => change('description', e.target.value)}
-          rows={3}
-        />
+              <label>Unit name *</label>
+              <input
+                value={row.name}
+                onChange={e =>
+                  changeBulkRow(row.id, 'name', e.target.value)
+                }
+                placeholder="Unit name"
+              />
 
-        <div className="admin-level-section">
-          <div className="admin-level-heading">
-            <h2>UNIT VERSIONS</h2>
-          </div>
+              <div className="admin-form-grid">
+                <div>
+                  <label>Rarity</label>
+                  <select
+                    value={row.rarity}
+                    onChange={e =>
+                      changeBulkRow(row.id, 'rarity', e.target.value)
+                    }
+                  >
+                    {[
+                      'Common',
+                      'Uncommon',
+                      'Rare',
+                      'Epic',
+                      'Legendary',
+                      'Mythic',
+                      'Secret'
+                    ].map(item => (
+                      <option key={item}>{item}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label>Value</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={row.value}
+                    onChange={e =>
+                      changeBulkRow(row.id, 'value', e.target.value)
+                    }
+                    placeholder="Unit value"
+                  />
+                </div>
+              </div>
+
+              <label>Image URL</label>
+              <input
+                value={row.image}
+                onChange={e =>
+                  changeBulkRow(row.id, 'image', e.target.value)
+                }
+                placeholder="https://..."
+              />
+
+              <label>Demand: {row.demand}/10</label>
+              <input
+                type="range"
+                min="1"
+                max="10"
+                step="1"
+                value={row.demand}
+                onChange={e =>
+                  changeBulkRow(row.id, 'demand', Number(e.target.value))
+                }
+                style={{
+                  width: '100%',
+                  accentColor: '#e8bd65',
+                  cursor: 'pointer'
+                }}
+              />
+            </div>
+          ))}
 
           <div className="admin-actions">
             <button
               type="button"
-              className={activeVersion === 'normal' ? 'admin-primary' : 'admin-secondary'}
-              onClick={() => setActiveVersion('normal')}
+              className="admin-secondary"
+              onClick={addBulkRow}
             >
-              NORMAL
+              + ADD ANOTHER UNIT
             </button>
 
             <button
               type="button"
-              className={activeVersion === 'shiny' ? 'admin-primary' : 'admin-secondary'}
-              onClick={() => {
-                setShinyEnabled(true);
-                setActiveVersion('shiny');
-              }}
+              className="admin-primary"
+              disabled={bulkSaving}
+              onClick={saveBulkUnits}
             >
-              SHINY
+              {bulkSaving ? 'SAVING...' : `SAVE ${bulkRows.filter(row => row.name.trim()).length} UNITS`}
             </button>
           </div>
 
-          <label>
-            <input
-              type="checkbox"
-              checked={shinyEnabled}
-              onChange={e => {
-                setShinyEnabled(e.target.checked);
-
-                if (!e.target.checked) {
-                  setActiveVersion('normal');
-                }
-              }}
-              style={{
-                width: 'auto',
-                marginRight: '9px',
-                accentColor: '#e8bd65'
-              }}
-            />
-            This unit has a Shiny version
-          </label>
+          {error && <p className="admin-error">{error}</p>}
         </div>
+      ) : (
+        <form className="admin-form" onSubmit={saveUnit}>
+          <h2>{editingId !== null ? 'EDIT UNIT' : 'ADD NEW UNIT'}</h2>
 
-        <div className="admin-form-grid">
-          <div>
-            <label>
-              {activeVersion === 'normal' ? 'NORMAL VALUE' : 'SHINY VALUE'}
-            </label>
-            <input
-              type="number"
-              value={currentForm.value}
-              onChange={e => currentChange('value', e.target.value)}
-            />
-          </div>
+          <label>Unit name *</label>
+          <input
+            value={form.name}
+            onChange={e => change('name', e.target.value)}
+            required
+          />
 
-          <div>
-            <label>Demand: {currentForm.demand}/10</label>
-            <input
-              type="range"
-              min="1"
-              max="10"
-              step="1"
-              value={currentForm.demand}
-              onChange={e =>
-                currentChange('demand', Number(e.target.value))
-              }
-              style={{
-                width: '100%',
-                accentColor: '#e8bd65',
-                cursor: 'pointer'
-              }}
-            />
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              color: '#999',
-              fontSize: '12px'
-            }}>
-              <span>1 — LOW</span>
-              <span>10 — HIGH</span>
+          <div className="admin-form-grid">
+            <div>
+              <label>Rarity</label>
+              <select
+                value={form.rarity}
+                onChange={e => change('rarity', e.target.value)}
+              >
+                {[
+                  'Common',
+                  'Uncommon',
+                  'Rare',
+                  'Epic',
+                  'Legendary',
+                  'Mythic',
+                  'Secret'
+                ].map(item => (
+                  <option key={item}>{item}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label>Image URL</label>
+              <input
+                value={form.image}
+                onChange={e => change('image', e.target.value)}
+                placeholder="https://..."
+              />
             </div>
           </div>
 
-          <div>
-            <label>Max level</label>
-            <input
-              type="number"
-              value={currentForm.max_level}
-              onChange={e =>
-                currentChange('max_level', e.target.value)
-              }
-            />
+          <label>Description</label>
+          <textarea
+            value={form.description}
+            onChange={e => change('description', e.target.value)}
+            rows={3}
+          />
+
+          <div className="admin-level-section">
+            <div className="admin-level-heading">
+              <h2>UNIT VERSIONS</h2>
+            </div>
+
+            <div className="admin-actions">
+              <button
+                type="button"
+                className={activeVersion === 'normal' ? 'admin-primary' : 'admin-secondary'}
+                onClick={() => setActiveVersion('normal')}
+              >
+                NORMAL
+              </button>
+
+              <button
+                type="button"
+                className={activeVersion === 'shiny' ? 'admin-primary' : 'admin-secondary'}
+                onClick={() => {
+                  setShinyEnabled(true);
+                  setActiveVersion('shiny');
+                }}
+              >
+                SHINY
+              </button>
+            </div>
+
+            <label>
+              <input
+                type="checkbox"
+                checked={shinyEnabled}
+                onChange={e => {
+                  setShinyEnabled(e.target.checked);
+
+                  if (!e.target.checked) {
+                    setActiveVersion('normal');
+                  }
+                }}
+                style={{
+                  width: 'auto',
+                  marginRight: '9px',
+                  accentColor: '#e8bd65'
+                }}
+              />
+              This unit has a Shiny version
+            </label>
           </div>
 
-          <div>
-            <label>Attack type</label>
-            <input
-              value={currentForm.attack_type}
-              onChange={e =>
-                currentChange('attack_type', e.target.value)
-              }
-            />
-          </div>
+          <div className="admin-form-grid">
+            <div>
+              <label>
+                {activeVersion === 'normal' ? 'NORMAL VALUE' : 'SHINY VALUE'}
+              </label>
+              <input
+                type="number"
+                value={currentForm.value}
+                onChange={e => currentChange('value', e.target.value)}
+              />
+            </div>
 
-          <div>
-            <label>Damage type</label>
-            <input
-              value={currentForm.damage_type}
-              onChange={e =>
-                currentChange('damage_type', e.target.value)
-              }
-            />
-          </div>
-        </div>
-
-        <label>Abilities (JSON array)</label>
-        <textarea
-          value={currentForm.abilities}
-          onChange={e =>
-            currentChange('abilities', e.target.value)
-          }
-          rows={7}
-          spellCheck={false}
-        />
-
-        <LevelEditor
-          title={`${activeVersion.toUpperCase()} LEVEL STATISTICS`}
-          levels={currentLevels}
-          setLevels={currentSetLevels}
-        />
-
-        {activeVersion === 'shiny' && !shinyEnabled && (
-          <p className="admin-error">
-            Enable the Shiny version checkbox to save Shiny data.
-          </p>
-        )}
-
-        {/* PRICE HISTORY */}
-        <div className="admin-level-section">
-          <div className="admin-level-heading">
-            <h2>VALUE HISTORY</h2>
-            <span>{activeVersion.toUpperCase()}</span>
-          </div>
-
-          {editingId === null ? (
-            <p className="admin-subtitle">
-              Save the unit first to start adding price history.
-            </p>
-          ) : (
-            <>
-              <div>
-                <label>New {activeVersion.toUpperCase()} value</label>
-
-                <div className="admin-form-grid">
-                  <div>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={historyValue}
-                      onChange={e => setHistoryValue(e.target.value)}
-                      placeholder="Enter new value"
-                    />
-                  </div>
-
-                  <div>
-                    <button
-                      type="button"
-                      className="admin-primary"
-                      disabled={historySaving}
-                      onClick={addPriceHistory}
-                    >
-                      {historySaving ? 'ADDING...' : '+ ADD PRICE'}
-                    </button>
-                  </div>
-                </div>
+            <div>
+              <label>Demand: {currentForm.demand}/10</label>
+              <input
+                type="range"
+                min="1"
+                max="10"
+                step="1"
+                value={currentForm.demand}
+                onChange={e =>
+                  currentChange('demand', Number(e.target.value))
+                }
+                style={{
+                  width: '100%',
+                  accentColor: '#e8bd65',
+                  cursor: 'pointer'
+                }}
+              />
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                color: '#999',
+                fontSize: '12px'
+              }}>
+                <span>1 — LOW</span>
+                <span>10 — HIGH</span>
               </div>
+            </div>
 
-              <div style={{ marginTop: '20px' }}>
-                <h3 style={{ marginBottom: '12px' }}>
-                  PRICE RECORDS ({priceHistory.length})
-                </h3>
+            <div>
+              <label>Max level</label>
+              <input
+                type="number"
+                value={currentForm.max_level}
+                onChange={e =>
+                  currentChange('max_level', e.target.value)
+                }
+              />
+            </div>
 
-                {historyLoading ? (
-                  <p className="admin-subtitle">Loading history...</p>
-                ) : priceHistory.length === 0 ? (
-                  <p className="admin-subtitle">
-                    No price history yet.
-                  </p>
-                ) : (
-                  priceHistory.map(record => (
-                    <div
-                      className="admin-unit-row"
-                      key={record.id}
-                    >
-                      <div>
-                        <strong>
-                          {Number(record.value).toLocaleString('en-US')}
-                        </strong>
-                        <small>
-                          {new Date(record.recorded_at).toLocaleString()}
-                        </small>
-                      </div>
+            <div>
+              <label>Attack type</label>
+              <input
+                value={currentForm.attack_type}
+                onChange={e =>
+                  currentChange('attack_type', e.target.value)
+                }
+              />
+            </div>
 
+            <div>
+              <label>Damage type</label>
+              <input
+                value={currentForm.damage_type}
+                onChange={e =>
+                  currentChange('damage_type', e.target.value)
+                }
+              />
+            </div>
+          </div>
+
+          <label>Abilities (JSON array)</label>
+          <textarea
+            value={currentForm.abilities}
+            onChange={e =>
+              currentChange('abilities', e.target.value)
+            }
+            rows={7}
+            spellCheck={false}
+          />
+
+          <LevelEditor
+            title={`${activeVersion.toUpperCase()} LEVEL STATISTICS`}
+            levels={currentLevels}
+            setLevels={currentSetLevels}
+          />
+
+          {activeVersion === 'shiny' && !shinyEnabled && (
+            <p className="admin-error">
+              Enable the Shiny version checkbox to save Shiny data.
+            </p>
+          )}
+
+          <div className="admin-level-section">
+            <div className="admin-level-heading">
+              <h2>VALUE HISTORY</h2>
+              <span>{activeVersion.toUpperCase()}</span>
+            </div>
+
+            {editingId === null ? (
+              <p className="admin-subtitle">
+                Save the unit first to start adding price history.
+              </p>
+            ) : (
+              <>
+                <div>
+                  <label>New {activeVersion.toUpperCase()} value</label>
+
+                  <div className="admin-form-grid">
+                    <div>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={historyValue}
+                        onChange={e => setHistoryValue(e.target.value)}
+                        placeholder="Enter new value"
+                      />
+                    </div>
+
+                    <div>
                       <button
                         type="button"
-                        className="admin-danger"
-                        onClick={() => deletePriceHistory(record.id)}
+                        className="admin-primary"
+                        disabled={historySaving}
+                        onClick={addPriceHistory}
                       >
-                        DELETE
+                        {historySaving ? 'ADDING...' : '+ ADD PRICE'}
                       </button>
                     </div>
-                  ))
-                )}
-              </div>
-            </>
-          )}
-        </div>
+                  </div>
+                </div>
 
-        {error && <p className="admin-error">{error}</p>}
+                <div style={{ marginTop: '20px' }}>
+                  <h3 style={{ marginBottom: '12px' }}>
+                    PRICE RECORDS ({priceHistory.length})
+                  </h3>
 
-        <div className="admin-actions">
-          <button
-            type="submit"
-            className="admin-primary"
-            disabled={saving}
-          >
-            {saving
-              ? 'SAVING...'
-              : editingId !== null
-                ? 'SAVE CHANGES'
-                : 'ADD UNIT'}
-          </button>
+                  {historyLoading ? (
+                    <p className="admin-subtitle">Loading history...</p>
+                  ) : priceHistory.length === 0 ? (
+                    <p className="admin-subtitle">
+                      No price history yet.
+                    </p>
+                  ) : (
+                    priceHistory.map(record => (
+                      <div
+                        className="admin-unit-row"
+                        key={record.id}
+                      >
+                        <div>
+                          <strong>
+                            {Number(record.value).toLocaleString('en-US')}
+                          </strong>
+                          <small>
+                            {new Date(record.recorded_at).toLocaleString()}
+                          </small>
+                        </div>
 
-          {editingId !== null && (
+                        <button
+                          type="button"
+                          className="admin-danger"
+                          onClick={() => deletePriceHistory(record.id)}
+                        >
+                          DELETE
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
+          {error && <p className="admin-error">{error}</p>}
+
+          <div className="admin-actions">
             <button
-              type="button"
-              className="admin-secondary"
-              onClick={resetForm}
+              type="submit"
+              className="admin-primary"
+              disabled={saving}
             >
-              CANCEL
+              {saving
+                ? 'SAVING...'
+                : editingId !== null
+                  ? 'SAVE CHANGES'
+                  : 'ADD UNIT'}
             </button>
-          )}
-        </div>
-      </form>
+
+            {editingId !== null && (
+              <button
+                type="button"
+                className="admin-secondary"
+                onClick={resetForm}
+              >
+                CANCEL
+              </button>
+            )}
+          </div>
+        </form>
+      )}
 
       <div className="admin-unit-list">
         <h2>EXISTING UNITS ({units.length})</h2>
