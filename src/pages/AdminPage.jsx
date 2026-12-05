@@ -879,7 +879,8 @@ function AdminPage({ units = [], onBack, onReload }) {
                       'Epic',
                       'Legendary',
                       'Mythic',
-                      'Secret'
+                      'Secret',
+                      'Ethereal'
                     ].map(item => (
                       <option key={item}>{item}</option>
                     ))}
@@ -975,7 +976,8 @@ function AdminPage({ units = [], onBack, onReload }) {
                   'Epic',
                   'Legendary',
                   'Mythic',
-                  'Secret'
+                  'Secret',
+                  'Ethereal'
                 ].map(item => (
                   <option key={item}>{item}</option>
                 ))}
