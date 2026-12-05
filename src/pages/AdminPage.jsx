@@ -963,7 +963,8 @@ function AdminPage({ units = [], onBack, onReload }) {
             required
           />
 
-          <div className="admin-form-grid">'Ethereal'   <div>
+          <div className="admin-form-grid">
+            <div>
               <label>Rarity</label>
               <select
                 value={form.rarity}
