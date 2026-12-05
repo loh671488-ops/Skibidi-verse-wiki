@@ -21,6 +21,10 @@ function UnitCard({
     ? Math.min(10, Math.max(1, rawDemand))
     : 5;
 
+  const rarityClass = (unit.rarity || '')
+    .toLowerCase()
+    .replace(/\s+/g, '-');
+
   return (
     <article
       className="unit-card"
@@ -37,7 +41,7 @@ function UnitCard({
 
       <div className="unit-info">
         <h3>{unit.name}</h3>
-        <span className="unit-rarity">
+        <span className={`unit-rarity rarity-${rarityClass}`}>
           {unit.rarity || 'Unknown rarity'}
         </span>
         <small>Maximum level: {maxLevel}</small>
