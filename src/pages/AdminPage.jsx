@@ -880,7 +880,8 @@ function AdminPage({ units = [], onBack, onReload }) {
                       'Legendary',
                       'Mythic',
                       'Secret',
-                      'Ethereal'
+                      'Ethereal',
+                      'Exclusive'
                     ].map(item => (
                       <option key={item}>{item}</option>
                     ))}
@@ -962,8 +963,7 @@ function AdminPage({ units = [], onBack, onReload }) {
             required
           />
 
-          <div className="admin-form-grid">
-            <div>
+          <div className="admin-form-grid">'Ethereal'   <div>
               <label>Rarity</label>
               <select
                 value={form.rarity}
@@ -977,7 +977,8 @@ function AdminPage({ units = [], onBack, onReload }) {
                   'Legendary',
                   'Mythic',
                   'Secret',
-                  'Ethereal'
+                  'Ethereal',
+                  'Exclusive'
                 ].map(item => (
                   <option key={item}>{item}</option>
                 ))}
